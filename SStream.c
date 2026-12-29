@@ -97,6 +97,9 @@ const char *SStream_replc(const SStream *ss, char elem, char repl)
 		return NULL;
 	}
 	*found = repl;
+	if (elem == '\0' && repl != '\0') {
+		found[1] = '\0';
+	}
 	found++;
 	return found;
 }
@@ -110,15 +113,22 @@ void SStream_replc_str(SStream *ss, char chr, const char *rstr)
 	if (!found || found == ss->buffer + (SSTREAM_BUF_LEN - 1)) {
 		return;
 	}
-	size_t post_len = strlen(found + 1);
-	size_t buf_str_len = strlen(ss->buffer);
+	size_t pre_len = (size_t)(found - ss->buffer);
+	size_t post_len = (chr == '\0') ? 0 : strlen(found + 1);
+	size_t kept_len = pre_len + post_len;
 	size_t repl_len = strlen(rstr);
-	if (repl_len - 1 + buf_str_len >= SSTREAM_BUF_LEN) {
+	if (repl_len >= SSTREAM_BUF_LEN - kept_len) {
 		return;
 	}
-	memmove(found + repl_len, found + 1, post_len);
-	memcpy(found, rstr, repl_len);
-	ss->index = strlen(ss->buffer);
+	if (post_len > 0) {
+		memmove(found + repl_len, found + 1, post_len + 1);
+	} else {
+		found[repl_len] = '\0';
+	}
+	if (repl_len > 0) {
+		memcpy(found, rstr, repl_len);
+	}
+	ss->index = kept_len + repl_len;
 }
 
 /// Removes the space characters '\t' and ' ' from the beginning of the stream buffer.
