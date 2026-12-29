@@ -566,6 +566,16 @@ bool test_replc()
 	CHECK_PTR_EQUAL_RET_FALSE(SStream_rbuf(&OS) + 1, next);
 	CHECK_OS_EQUAL_RET_FALSE(OS, "A");
 
+	// Replacing \0 after an earlier truncation must re-terminate the string.
+	SStream_Flush(&OS, NULL);
+	SStream_concat0(&OS, "a#tail");
+	next = SStream_replc(&OS, '#', '\0');
+	CHECK_PTR_EQUAL_RET_FALSE(SStream_rbuf(&OS) + 2, next);
+	CHECK_OS_EQUAL_RET_FALSE(OS, "a");
+	next = SStream_replc(&OS, '\0', 'X');
+	CHECK_PTR_EQUAL_RET_FALSE(SStream_rbuf(&OS) + 2, next);
+	CHECK_OS_EQUAL_RET_FALSE(OS, "aX");
+
 	return true;
 }
 
@@ -619,6 +629,10 @@ bool test_replc_str()
 	repl[sizeof(repl) - 2] = 'Y';
 	CHECK_OS_EQUAL_RET_FALSE(OS, repl);
 	CHECK_INT_EQUAL_RET_FALSE(OS.index, 511);
+	// One byte past capacity must be rejected.
+	SStream_replc_str(&OS, 'Y', "ZZ");
+	CHECK_OS_EQUAL_RET_FALSE(OS, repl);
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 511);
 
 	// Possible overflow
 	char too_long[SSTREAM_BUF_LEN + 10] = { 0 };
@@ -628,6 +642,57 @@ bool test_replc_str()
 	SStream_replc_str(&OS, 'A', too_long);
 	CHECK_OS_EQUAL_RET_FALSE(OS, "\tA--");
 	CHECK_INT_EQUAL_RET_FALSE(OS.index, 4);
+
+	// Replacing with empty string must preserve the terminating NUL byte.
+	SStream_Flush(&OS, NULL);
+	SStream_concat0(&OS, "abc");
+	SStream_replc_str(&OS, 'b', "");
+	CHECK_OS_EQUAL_RET_FALSE(OS, "ac");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 2);
+	SStream_replc_str(&OS, 'c', "");
+	CHECK_OS_EQUAL_RET_FALSE(OS, "a");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 1);
+
+	// Growing and NUL replacements must not resurrect bytes past NUL.
+	SStream_Flush(&OS, NULL);
+	SStream_concat0(&OS, "a#tail");
+	SStream_replc(&OS, '#', '\0');
+	SStream_replc_str(&OS, 'a', "XYZ");
+	CHECK_OS_EQUAL_RET_FALSE(OS, "XYZ");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 3);
+
+	SStream_Flush(&OS, NULL);
+	SStream_concat0(&OS, "a#tail");
+	SStream_replc(&OS, '#', '\0');
+	SStream_replc_str(&OS, '\0', "XYZ");
+	CHECK_OS_EQUAL_RET_FALSE(OS, "aXYZ");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 4);
+
+	// Replacing NUL after truncating a nearly full buffer must not overflow.
+	memset(repl, 'Z', sizeof(repl) - 2);
+	repl[sizeof(repl) - 2] = '\0';
+	SStream_Flush(&OS, NULL);
+	SStream_concat0(&OS, repl);
+	SStream_replc(&OS, 'Z', '\0');
+	SStream_replc_str(&OS, '\0', "01234567890123456789");
+	CHECK_OS_EQUAL_RET_FALSE(OS, "01234567890123456789");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 20);
+
+	// Exact capacity boundary for NUL replacement: 511 fits, 512 is rejected.
+	memset(repl, 'B', sizeof(repl) - 1);
+	repl[sizeof(repl) - 1] = '\0';
+	SStream_Flush(&OS, NULL);
+	SStream_replc_str(&OS, '\0', repl);
+	CHECK_OS_EQUAL_RET_FALSE(OS, repl);
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, SSTREAM_BUF_LEN - 1);
+
+	char full_plus_one[SSTREAM_BUF_LEN + 1];
+	memset(full_plus_one, 'C', SSTREAM_BUF_LEN);
+	full_plus_one[SSTREAM_BUF_LEN] = '\0';
+	SStream_Flush(&OS, NULL);
+	SStream_replc_str(&OS, '\0', full_plus_one);
+	CHECK_OS_EQUAL_RET_FALSE(OS, "");
+	CHECK_INT_EQUAL_RET_FALSE(OS.index, 0);
 
 	return true;
 }
