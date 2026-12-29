@@ -422,9 +422,43 @@ bool test_trimls()
 	// Everywhere tabs
 	char cmp_buf[SSTREAM_BUF_LEN] = { 0 };
 	memset(cmp_buf, '\t', sizeof(cmp_buf) - 1);
+	SStream_concat0(&OS, cmp_buf);
 	SStream_trimls(&OS);
 	CHECK_OS_EQUAL_RET_FALSE(OS, "");
 	CHECK_INT_EQUAL_RET_FALSE(OS.index, 0);
+
+	// Dirty stack buffer initialized by SStream_Init must stay NUL-terminated.
+	SStream dirty;
+	memset(&dirty, 0xAA, sizeof(dirty));
+	SStream_Init(&dirty);
+	CHECK_OS_EQUAL_RET_FALSE(dirty, "");
+	CHECK_INT_EQUAL_RET_FALSE(dirty.index, 0);
+	SStream_concat0(&dirty, "\t mov\trax, rbx");
+	SStream_trimls(&dirty);
+	CHECK_OS_EQUAL_RET_FALSE(dirty, "mov\trax, rbx");
+	CHECK_INT_EQUAL_RET_FALSE(dirty.index, 12);
+
+	// Fallback when index is stale (smaller than buf_off, past NUL, or OOB).
+	SStream_Flush(&dirty, NULL);
+	SStream_concat0(&dirty, "  A");
+	dirty.index = 0;
+	SStream_trimls(&dirty);
+	CHECK_OS_EQUAL_RET_FALSE(dirty, "A");
+	CHECK_INT_EQUAL_RET_FALSE(dirty.index, 1);
+
+	SStream_Flush(&dirty, NULL);
+	SStream_concat0(&dirty, " A");
+	SStream_replc(&dirty, '\0', 'B');
+	SStream_trimls(&dirty);
+	CHECK_OS_EQUAL_RET_FALSE(dirty, "AB");
+	CHECK_INT_EQUAL_RET_FALSE(dirty.index, 2);
+
+	SStream_Flush(&dirty, NULL);
+	SStream_concat0(&dirty, " A");
+	dirty.index = SSTREAM_BUF_LEN;
+	SStream_trimls(&dirty);
+	CHECK_OS_EQUAL_RET_FALSE(dirty, "A");
+	CHECK_INT_EQUAL_RET_FALSE(dirty.index, 1);
 	return true;
 }
 

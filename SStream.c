@@ -63,7 +63,7 @@ void SStream_Init(SStream *ss)
 {
 	assert(ss);
 	ss->index = 0;
-	memset(ss->buffer, 0, sizeof(ss->buffer));
+	ss->buffer[0] = '\0';
 	ss->is_closed = false;
 	ss->markup_stream = false;
 	ss->prefixed_by_markup = false;
@@ -141,9 +141,15 @@ void SStream_trimls(SStream *ss)
 		buf_off++;
 	}
 	if (buf_off > 0) {
-		memmove(ss->buffer, ss->buffer + buf_off,
-			SSTREAM_BUF_LEN - buf_off);
-		ss->index -= buf_off;
+		size_t tail_len;
+		if (ss->index < SSTREAM_BUF_LEN &&
+		    ss->buffer[ss->index] == '\0') {
+			tail_len = ss->index - buf_off;
+		} else {
+			tail_len = strlen(ss->buffer + buf_off);
+		}
+		memmove(ss->buffer, ss->buffer + buf_off, tail_len + 1);
+		ss->index = tail_len;
 	}
 }
 
